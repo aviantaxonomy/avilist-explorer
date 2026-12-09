@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, MoreVertical, BookOpen, Quote, Download, Info, Languages } from "lucide-react";
-import { SpeciesTable } from "@/components/SpeciesTable";
+import { SpeciesTable, type Neighbors } from "@/components/SpeciesTable";
 import { FilterBar } from "@/components/FilterBar";
 import { DetailPanel } from "@/components/DetailPanel";
 import { VersionPicker } from "@/components/VersionPicker";
@@ -42,6 +42,7 @@ export function App() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  const [neighbors, setNeighbors] = useState<Neighbors>({ prev: null, next: null });
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [referencesOpen, setReferencesOpen] = useState(false);
   const [citationOpen, setCitationOpen] = useState(false);
@@ -255,7 +256,9 @@ export function App() {
           />
           <SpeciesTable
             data={filtered}
+            selectedId={selectedId}
             onSelect={handleSelect}
+            onNeighborsChange={setNeighbors}
             localeCode={isLatestVersion ? locale : null}
             localeLabel={currentLocale?.name ?? null}
             localeNames={localeNames}
@@ -270,6 +273,8 @@ export function App() {
           localeLabel={currentLocale?.name ?? null}
           localeNames={localeNames}
           scrollTo={scrollTarget}
+          onPrev={neighbors.prev ? () => handleSelect(neighbors.prev!) : undefined}
+          onNext={neighbors.next ? () => handleSelect(neighbors.next!) : undefined}
           onClose={handleClosePanel}
         />
       )}

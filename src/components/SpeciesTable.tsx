@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -107,16 +107,29 @@ const renderText = (info: CellContext<Species, unknown>) => {
   return (info.getValue() as string | undefined) ?? null;
 };
 
+export type Neighbors = { prev: Species | null; next: Species | null };
+
 type Props = {
   data: Species[];
+  selectedId: string | null;
   onSelect: (s: Species, scrollTo?: string) => void;
+  onNeighborsChange: (n: Neighbors) => void;
   localeCode?: string | null;
   localeLabel?: string | null;
   localeNames?: LocaleNames | null;
 };
 
-export function SpeciesTable({ data, onSelect, localeCode, localeLabel, localeNames }: Props) {
+export function SpeciesTable({
+  data,
+  selectedId,
+  onSelect,
+  onNeighborsChange,
+  localeCode,
+  localeLabel,
+  localeNames,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [sorting, setSorting] = useState<SortingState>([
     { id: "sequence", desc: false },
   ]);
@@ -255,6 +268,35 @@ export function SpeciesTable({ data, onSelect, localeCode, localeLabel, localeNa
     overscan: 12,
   });
 
+  const selectedIndex = useMemo(
+    () =>
+      selectedId
+        ? rows.findIndex((r) => r.original.sequence === selectedId)
+        : -1,
+    [rows, selectedId],
+  );
+
+  useEffect(() => {
+    onNeighborsChange({
+      prev: selectedIndex > 0 ? rows[selectedIndex - 1].original : null,
+      next:
+        selectedIndex >= 0 && selectedIndex < rows.length - 1
+          ? rows[selectedIndex + 1].original
+          : null,
+    });
+  }, [rows, selectedIndex, onNeighborsChange]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || selectedIndex < 0) return;
+    // The sticky header sits inside the scroller, so it eats into the visible row area.
+    const visible = el.clientHeight - (headerRef.current?.offsetHeight ?? 0);
+    const top = selectedIndex * ROW_HEIGHT;
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (top + ROW_HEIGHT > el.scrollTop + visible)
+      el.scrollTop = top + ROW_HEIGHT - visible;
+  }, [selectedIndex]);
+
   const headers = table.getHeaderGroups()[0].headers;
   const gridTemplate = headers
     .map((h) => `${h.column.getSize()}px`)
@@ -264,6 +306,7 @@ export function SpeciesTable({ data, onSelect, localeCode, localeLabel, localeNa
   return (
     <div ref={scrollRef} className="bg-surface relative flex-1 overflow-auto">
       <div
+        ref={headerRef}
         className="bg-warm border-rule sticky top-0 z-10 grid border-b"
         style={{ gridTemplateColumns: gridTemplate, minWidth: totalWidth }}
       >
@@ -336,14 +379,16 @@ export function SpeciesTable({ data, onSelect, localeCode, localeLabel, localeNa
         {virtualizer.getVirtualItems().map((vRow) => {
           const row = rows[vRow.index];
           const rowRank = row.original.rank;
+          const isSelected = vRow.index === selectedIndex;
           return (
             <div
               key={row.id}
               className={[
                 "border-rule absolute inset-x-0 grid cursor-pointer border-b text-[13px] transition-colors",
-                rankRowClass(rowRank),
-              ].join(" ")}
-              style={{
+                isSelected
+                  ? "bg-selected shadow-[inset_3px_0_0_var(--color-forest)]"
+                  : rankRowClass(rowRank),
+              ].join(" ")}              style={{
                 gridTemplateColumns: gridTemplate,
                 transform: `translateY(${vRow.start}px)`,
                 height: ROW_HEIGHT,

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import type { Species } from "@/lib/data";
 import type { LocaleNames } from "@/lib/ebird";
 import {
@@ -18,6 +18,8 @@ type Props = {
   localeLabel?: string | null;
   localeNames?: LocaleNames | null;
   scrollTo?: string | null;
+  onPrev?: () => void;
+  onNext?: () => void;
   onClose: () => void;
 };
 
@@ -59,24 +61,65 @@ const SECTION_LABEL =
 const META_LABEL =
   "text-ink-3 text-[11px] font-semibold uppercase tracking-wider";
 
+// aria-disabled rather than disabled: a focused button that becomes disabled
+// swallows key events, which would kill arrow-key navigation at either end.
+function NavButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-disabled={!onClick}
+      onClick={onClick}
+      className="bg-bg text-ink-2 hover:bg-rule focus-visible:bg-rule grid h-8 w-8 cursor-pointer place-items-center rounded-full border-0 outline-none aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-bg"
+    >
+      {children}
+    </button>
+  );
+}
+
 export function DetailPanel({
   taxon,
   version,
   localeLabel,
   localeNames,
   scrollTo,
+  onPrev,
+  onNext,
   onClose,
 }: Props) {
+  const contentRef = useRef<HTMLDivElement>(null);
   // Hold onto the last non-null taxon so the close animation can still render
   // its content while Radix unmounts.
   const [displayed, setDisplayed] = useState<Species | null>(taxon);
   if (taxon && taxon !== displayed) setDisplayed(taxon);
 
   useEffect(() => {
-    if (!scrollTo || !taxon) return;
+    if (!taxon) return;
+    if (!scrollTo) {
+      contentRef.current?.scrollTo({ top: 0 });
+      return;
+    }
     const el = document.getElementById(scrollTo);
     if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [scrollTo, taxon]);
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const step =
+      e.key === "ArrowLeft" ? onPrev : e.key === "ArrowRight" ? onNext : null;
+    if (step === null) return;
+    e.preventDefault();
+    step?.();
+  };
 
   if (!displayed) return null;
 
@@ -138,6 +181,8 @@ export function DetailPanel({
   return (
     <Sheet open={!!taxon} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
+        ref={contentRef}
+        onKeyDown={handleKeyDown}
         className="bg-surface text-ink font-sans gap-0 overflow-y-auto px-5 pt-6 pb-9 sm:px-7 data-[side=right]:w-full data-[side=right]:sm:w-[540px] data-[side=right]:sm:max-w-[540px]"
       >
         <VisuallyHidden.Root>
@@ -145,6 +190,14 @@ export function DetailPanel({
             {english ?? displayed.sciName}
           </SheetPrimitive.Title>
         </VisuallyHidden.Root>
+        <div className="absolute top-5 right-16 flex gap-1.5">
+          <NavButton label="Previous taxon (←)" onClick={onPrev}>
+            <ChevronLeft className="size-4" />
+          </NavButton>
+          <NavButton label="Next taxon (→)" onClick={onNext}>
+            <ChevronRight className="size-4" />
+          </NavButton>
+        </div>
         <div>
           <span
             className={`font-sans inline-block min-w-[70px] rounded-[2px] border px-2.5 py-[5px] text-center text-[11px] font-semibold uppercase tracking-[0.1em] rank-badge-${rank}`}
