@@ -97,6 +97,16 @@ export function DetailPanel({
   onClose,
 }: Props) {
   const contentRef = useRef<HTMLDivElement>(null);
+  // Only announce after a prev/next step: on open the dialog title is already read out.
+  const [navigated, setNavigated] = useState(false);
+  const step = (fn?: () => void) =>
+    fn &&
+    (() => {
+      setNavigated(true);
+      fn();
+    });
+  const goPrev = step(onPrev);
+  const goNext = step(onNext);
   // Hold onto the last non-null taxon so the close animation can still render
   // its content while Radix unmounts.
   const [displayed, setDisplayed] = useState<Species | null>(taxon);
@@ -114,11 +124,11 @@ export function DetailPanel({
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const step =
-      e.key === "ArrowLeft" ? onPrev : e.key === "ArrowRight" ? onNext : null;
-    if (step === null) return;
+    const go =
+      e.key === "ArrowLeft" ? goPrev : e.key === "ArrowRight" ? goNext : null;
+    if (go === null) return;
     e.preventDefault();
-    step?.();
+    go?.();
   };
 
   if (!displayed) return null;
@@ -179,22 +189,37 @@ export function DetailPanel({
     rank === "genus" && (displayed.typeSpecies || displayed.genusGender);
 
   return (
-    <Sheet open={!!taxon} onOpenChange={(o) => !o && onClose()}>
+    <Sheet
+      open={!!taxon}
+      onOpenChange={(o) => {
+        if (o) return;
+        setNavigated(false);
+        onClose();
+      }}
+    >
       <SheetContent
         ref={contentRef}
         onKeyDown={handleKeyDown}
-        className="bg-surface text-ink font-sans gap-0 overflow-y-auto px-5 pt-6 pb-9 sm:px-7 data-[side=right]:w-full data-[side=right]:sm:w-[540px] data-[side=right]:sm:max-w-[540px]"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          contentRef.current?.focus();
+        }}
+        className="outline-none bg-surface text-ink font-sans gap-0 overflow-y-auto px-5 pt-6 pb-9 sm:px-7 data-[side=right]:w-full data-[side=right]:sm:w-[540px] data-[side=right]:sm:max-w-[540px]"
       >
         <VisuallyHidden.Root>
           <SheetPrimitive.Title>
             {english ?? displayed.sciName}
           </SheetPrimitive.Title>
         </VisuallyHidden.Root>
+        <VisuallyHidden.Root aria-live="polite" aria-atomic="true">
+          {navigated &&
+            `${rank}: ${[english, displayed.sciName].filter(Boolean).join(", ")}`}
+        </VisuallyHidden.Root>
         <div className="absolute top-5 right-16 flex gap-1.5">
-          <NavButton label="Previous taxon (←)" onClick={onPrev}>
+          <NavButton label="Previous taxon (←)" onClick={goPrev}>
             <ChevronLeft className="size-4" />
           </NavButton>
-          <NavButton label="Next taxon (→)" onClick={onNext}>
+          <NavButton label="Next taxon (→)" onClick={goNext}>
             <ChevronRight className="size-4" />
           </NavButton>
         </div>
